@@ -1,0 +1,43 @@
+# --- docs folder is LOCAL ONLY — never tracked, never pushed ---
+docs/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# --- virtual environment ---
+venv/
+.venv/
+env/
+
+# --- environment variables (contains secrets) ---
+.env
+
+# --- IDE files ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- OS junk ---
+.DS_Store
+Thumbs.db
+
+# --- test / coverage ---
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# --- alembic auto-generated ---
+alembic/__pycache__/
+
+# --- Docker ---
+*.log
