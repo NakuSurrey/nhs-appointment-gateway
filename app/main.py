@@ -25,7 +25,9 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from app.config import get_settings
+from app.logging_config import logger
 from app.security.rate_limiter import limiter
+from app.middleware.audit_middleware import AuditMiddleware
 from app.routers import (
     auth_router,
     patients_router,
@@ -60,6 +62,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# --- audit middleware ---
+# logging every single API request automatically — no route needs to do this manually
+# must be added BEFORE the rate limiter so it captures rate-limited requests too
+app.add_middleware(AuditMiddleware)
+
 # --- rate limiter ---
 # attaching the rate limiter to the app so it can track requests
 app.state.limiter = limiter
@@ -71,6 +78,16 @@ app.include_router(auth_router)          # /auth/login
 app.include_router(patients_router)       # /patients
 app.include_router(appointments_router)   # /appointments
 app.include_router(audit_router)          # /audit
+
+
+# logging that the server has started
+logger.info(
+    "NHS Appointment Gateway started",
+    extra={
+        "environment": settings.app_env,
+        "version": "1.0.0",
+    },
+)
 
 
 @app.get(

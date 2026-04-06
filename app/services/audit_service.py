@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy import desc, func
 
 from app.models.audit_log import AuditLog
 
@@ -130,3 +130,46 @@ class AuditService:
             .limit(limit)
             .all()
         )
+
+    @staticmethod
+    def get_stats_summary(db: Session) -> dict:
+        """
+        Building a summary of audit log activity for the dashboard.
+        Shows counts by severity and by action type.
+        """
+        total = db.query(AuditLog).count()
+
+        normal_count = (
+            db.query(AuditLog).filter(AuditLog.severity == "normal").count()
+        )
+        warning_count = (
+            db.query(AuditLog).filter(AuditLog.severity == "warning").count()
+        )
+        critical_count = (
+            db.query(AuditLog).filter(AuditLog.severity == "critical").count()
+        )
+
+        # counting by action type
+        action_counts = (
+            db.query(
+                AuditLog.action,
+                func.count(AuditLog.id).label("count"),
+            )
+            .group_by(AuditLog.action)
+            .order_by(desc(func.count(AuditLog.id)))
+            .limit(10)
+            .all()
+        )
+
+        return {
+            "total_entries": total,
+            "by_severity": {
+                "normal": normal_count,
+                "warning": warning_count,
+                "critical": critical_count,
+            },
+            "top_actions": [
+                {"action": action, "count": count}
+                for action, count in action_counts
+            ],
+        }

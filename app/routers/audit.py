@@ -18,6 +18,7 @@ from app.database import get_db
 from app.models.staff import Staff
 from app.schemas.audit import AuditLogResponse, AuditLogListResponse
 from app.services.audit_service import AuditService
+from app.security.anomaly_detector import AnomalyDetector
 from app.security.rbac import require_role
 from app.security.rate_limiter import limiter
 
@@ -101,3 +102,51 @@ def get_recent_warnings(
     warnings = AuditService.get_recent_warnings(db=db, limit=limit)
 
     return warnings
+
+
+@router.post(
+    "/scan",
+    summary="Run anomaly detection scan on audit logs",
+)
+@limiter.limit("5/minute")
+def run_anomaly_scan(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Staff = Depends(require_role("admin")),
+) -> dict:
+    """
+    Manually triggering a full anomaly detection scan.
+    Checks for out-of-hours access, high-volume queries, and failed login bursts.
+    Updates severity on flagged entries and returns a report.
+    Admin only.
+    """
+    report = AnomalyDetector.run_full_scan(db)
+
+    AuditService.log_action(
+        db=db,
+        staff_id=current_user.id,
+        staff_username=current_user.username,
+        action="RUN_ANOMALY_SCAN",
+        ip_address=request.client.host if request.client else "unknown",
+        details=f"Manual scan — found {report['total_anomalies_found']} anomalies",
+    )
+
+    return report
+
+
+@router.get(
+    "/stats",
+    summary="Get audit log statistics summary",
+)
+@limiter.limit("30/minute")
+def get_audit_stats(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Staff = Depends(require_role("admin")),
+) -> dict:
+    """
+    Returning summary statistics about the audit logs.
+    Shows counts by severity and top action types.
+    The dashboard uses this for the security overview panel.
+    """
+    return AuditService.get_stats_summary(db)
