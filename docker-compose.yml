@@ -1,0 +1,80 @@
+# =============================================================
+# NHS Appointment Gateway — Docker Compose
+# =============================================================
+# Starts the entire system with one command: docker-compose up
+#
+# Three services:
+#   1. db        → PostgreSQL database
+#   2. api       → FastAPI backend
+#   3. dashboard → Streamlit frontend
+#
+# The flow:
+#   Step 1 → db starts first and creates the nhs_appointments database
+#   Step 2 → api waits for db to be healthy, then starts the FastAPI server
+#   Step 3 → dashboard starts and connects to the api on port 8000
+# =============================================================
+
+version: "3.8"
+
+services:
+  # --- PostgreSQL Database ---
+  db:
+    image: postgres:15-alpine
+    container_name: nhs-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: nhs_appointments
+    ports:
+      - "5432:5432"
+    volumes:
+      # persisting database data between restarts
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- FastAPI Backend ---
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nhs-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/nhs_appointments
+      SECRET_KEY: production-secret-key-change-this-in-real-deployment
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
+      APP_ENV: production
+      API_PORT: 8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    # the api waits for the database to be ready before starting
+    # depends_on with condition ensures the database is accepting connections
+
+  # --- Streamlit Dashboard ---
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nhs-dashboard
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: http://api:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      - api
+    # overriding the default CMD to run Streamlit instead of uvicorn
+    command: ["streamlit", "run", "dashboard/app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
+
+volumes:
+  postgres_data:
+    # named volume — survives container restarts and rebuilds
+    driver: local
