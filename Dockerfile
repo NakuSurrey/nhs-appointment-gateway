@@ -44,9 +44,10 @@ EXPOSE 8000
 
 # health check — Docker can restart the container if this fails
 HEALTHCHECK --interval=30s --timeout=10s --retries=3 \
-    CMD python -c "import requests; requests.get('http://localhost:8000/health')" || exit 1
+    CMD python -c "import requests; r = requests.get('http://localhost:' + __import__('os').environ.get('API_PORT', '8000') + '/health'); r.raise_for_status()" || exit 1
 
 # starting the uvicorn server
 # host 0.0.0.0 means accept connections from any IP (required inside Docker)
 # workers 1 is fine for demo — increase for production
+# port is overridden by docker-compose command, this is the default fallback
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

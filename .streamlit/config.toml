@@ -1,0 +1,18 @@
+# NHS-themed Streamlit configuration
+# using the official NHS colour palette to make the dashboard look authentic
+
+[theme]
+# NHS Blue — the primary brand colour used across all NHS digital services
+primaryColor = "#005EB8"
+
+# white background — clean and clinical, matches NHS website style
+backgroundColor = "#FFFFFF"
+
+# very light grey for cards and sidebar — subtle contrast against white
+secondaryBackgroundColor = "#F0F4F5"
+
+# dark text for readability on light backgrounds
+textColor = "#231F20"
+
+# using a clean, accessible sans-serif font
+font = "sans serif"

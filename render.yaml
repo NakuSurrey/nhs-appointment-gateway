@@ -1,0 +1,62 @@
+# =============================================================
+# NHS Appointment Gateway — Render Cloud Deployment
+# =============================================================
+# This file tells Render how to deploy the entire system.
+#
+# Three services get created:
+#   1. nhs-db         → PostgreSQL database (free tier)
+#   2. nhs-api        → FastAPI backend (web service)
+#   3. nhs-dashboard  → Streamlit frontend (web service)
+#
+# To deploy:
+#   Step 1 → push this repo to GitHub
+#   Step 2 → go to https://dashboard.render.com
+#   Step 3 → click "New" → "Blueprint" → connect the repo
+#   Step 4 → Render reads this file and creates everything automatically
+# =============================================================
+
+databases:
+  # --- PostgreSQL Database ---
+  - name: nhs-db
+    plan: free
+    databaseName: nhs_appointments
+    user: nhs_user
+
+services:
+  # --- FastAPI Backend ---
+  - type: web
+    name: nhs-appointment-gateway
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && alembic upgrade head && python -m scripts.seed_data
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nhs-db
+          property: connectionURI
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: 30
+      - key: APP_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: "3.11.0"
+    healthCheckPath: /health
+
+  # --- Streamlit Dashboard ---
+  - type: web
+    name: nhs-appointment-dashboard
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run dashboard/app.py --server.port=$PORT --server.address=0.0.0.0 --server.headless=true
+    envVars:
+      - key: API_BASE_URL
+        fromService:
+          type: web
+          name: nhs-appointment-gateway
+          property: hostport
+      - key: PYTHON_VERSION
+        value: "3.11.0"

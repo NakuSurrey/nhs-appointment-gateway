@@ -4,17 +4,17 @@
 # Starts the entire system with one command: docker-compose up
 #
 # Three services:
-#   1. db        → PostgreSQL database
-#   2. api       → FastAPI backend
-#   3. dashboard → Streamlit frontend
+#   1. db        → PostgreSQL database (port 5433)
+#   2. api       → FastAPI backend (port 8001)
+#   3. dashboard → Streamlit frontend (port 8501)
 #
 # The flow:
 #   Step 1 → db starts first and creates the nhs_appointments database
 #   Step 2 → api waits for db to be healthy, then starts the FastAPI server
-#   Step 3 → dashboard starts and connects to the api on port 8000
+#   Step 3 → dashboard starts and connects to the api
+#
+# Port note: using 5433, 8001, 8501 to avoid conflicts with other projects
 # =============================================================
-
-version: "3.8"
 
 services:
   # --- PostgreSQL Database ---
@@ -27,7 +27,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: nhs_appointments
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       # persisting database data between restarts
       - postgres_data:/var/lib/postgresql/data
@@ -49,14 +49,15 @@ services:
       SECRET_KEY: production-secret-key-change-this-in-real-deployment
       ACCESS_TOKEN_EXPIRE_MINUTES: 30
       APP_ENV: production
-      API_PORT: 8000
+      API_PORT: 8001
     ports:
-      - "8000:8000"
+      - "8001:8001"
     depends_on:
       db:
         condition: service_healthy
     # the api waits for the database to be ready before starting
     # depends_on with condition ensures the database is accepting connections
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001", "--workers", "1"]
 
   # --- Streamlit Dashboard ---
   dashboard:
@@ -66,13 +67,23 @@ services:
     container_name: nhs-dashboard
     restart: unless-stopped
     environment:
-      API_BASE_URL: http://api:8000
+      API_BASE_URL: http://api:8001
     ports:
       - "8501:8501"
     depends_on:
       - api
     # overriding the default CMD to run Streamlit instead of uvicorn
-    command: ["streamlit", "run", "dashboard/app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
+    # passing theme colours directly via CLI flags as well — belt and braces
+    # the .streamlit/config.toml file also defines these, but CLI flags guarantee they apply
+    command: >
+      streamlit run dashboard/app.py
+      --server.port=8501
+      --server.address=0.0.0.0
+      --server.headless=true
+      --theme.primaryColor=#005EB8
+      --theme.backgroundColor=#FFFFFF
+      --theme.secondaryBackgroundColor=#F0F4F5
+      --theme.textColor=#231F20
 
 volumes:
   postgres_data:

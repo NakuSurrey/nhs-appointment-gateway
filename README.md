@@ -1,89 +1,228 @@
+<div align="center">
+
 # NHS Appointment Gateway
 
-A secure NHS-style appointment management system with real-time security monitoring. Built to demonstrate enterprise-grade SQL database administration, API design, cyber security principles, and infrastructure skills.
+### Secure NHS-Style Appointment Management & Real-Time Security Monitoring
 
-Inspired by TPP's SystmOne and its national FHIR API integrations for NHS appointment booking.
+[![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)](https://postgresql.org)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docker.com)
+[![Tests](https://img.shields.io/badge/Tests-37%20Passing-brightgreen?logo=pytest&logoColor=white)](tests/)
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Code Style](https://img.shields.io/badge/Code%20Style-Ruff-D7FF64?logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
+
+---
+
+Built to demonstrate enterprise-grade **SQL database administration**, **API design**, **cyber security principles**, and **infrastructure skills** — inspired by [TPP's SystmOne](https://tpp-uk.com) and its national FHIR API integrations for NHS appointment booking.
+
+</div>
+
+---
+
+## Live Demo
+
+> **Try it now** — no installation needed:
+>
+> - **API + Swagger Docs:** [https://nhs-appointment-gateway.onrender.com/docs](https://nhs-appointment-gateway.onrender.com/docs)
+> - **Dashboard:** [https://nhs-appointment-dashboard.onrender.com](https://nhs-appointment-dashboard.onrender.com)
+>
+> _Free tier — first request may take ~30 seconds to wake up._
+
+**Demo Credentials:**
+
+| Username | Password | Role |
+|----------|----------|------|
+| `admin` | `admin123` | Admin — full access to all endpoints |
+| `dr.jones` | `doctor123` | Doctor — view patients and appointments |
+| `receptionist1` | `reception123` | Receptionist — book and cancel appointments |
+
+---
+
+## Screenshots
+
+<div align="center">
+
+| Swagger API Docs | Streamlit Dashboard |
+|:-:|:-:|
+| ![Swagger Docs](assets/swagger-docs.png) | ![Dashboard](assets/dashboard-metrics.png) |
+
+| Security Alerts Panel | Test Suite (37 Passing) |
+|:-:|:-:|
+| ![Security Alerts](assets/security-alerts.png) | ![Tests](assets/tests-passing.png) |
+
+</div>
+
+---
 
 ## What It Does
 
-This system manages patient appointments across multiple clinics while monitoring every action for security threats. A FastAPI REST API handles all data operations. A Streamlit dashboard visualises appointment metrics and security alerts. Every request is logged, and an anomaly detector flags suspicious activity like out-of-hours access and brute force login attempts.
+This system manages patient appointments across multiple NHS clinics while monitoring every action for security threats in real time.
 
-## Tech Stack
+A **FastAPI REST API** handles all data operations. A **Streamlit dashboard** visualises appointment metrics and security alerts. Every request is logged automatically, and an **anomaly detector** flags suspicious activity — out-of-hours access, brute force login attempts, and high-volume data queries.
 
-- **Backend:** Python 3.11, FastAPI, SQLAlchemy ORM, Alembic migrations
-- **Database:** PostgreSQL (normalised schema, indexed, triggers, ACID-compliant)
-- **Authentication:** JWT (HS256) with bcrypt password hashing
-- **Authorisation:** Role-Based Access Control (admin, doctor, receptionist)
-- **Security:** Rate limiting (slowapi), audit logging, anomaly detection, SQL injection prevention
-- **Dashboard:** Streamlit with Plotly charts
-- **Infrastructure:** Docker, Docker Compose, structured JSON logging
-- **Testing:** pytest with coverage measurement
-- **Code Quality:** Type-hinted, Ruff-linted, Pydantic-validated
+---
 
 ## System Architecture
 
+```mermaid
+flowchart TB
+    subgraph CLIENT ["Client Layer"]
+        Browser["Browser"]
+        Dashboard["Streamlit Dashboard\n(Port 8501)"]
+    end
+
+    subgraph API ["API Layer — FastAPI (Port 8000)"]
+        RL["Rate Limiter\n10 login/min · 30 req/min"]
+        MW["Audit Middleware\nLogs every request automatically"]
+        AUTH["JWT Authentication\nHS256 signed tokens"]
+        RBAC["Role-Based Access Control\nAdmin · Doctor · Receptionist"]
+        SVC["Service Layer\nBusiness logic"]
+        SWAGGER["Swagger Docs\n/docs endpoint"]
+    end
+
+    subgraph SECURITY ["Security Layer"]
+        AD["Anomaly Detector"]
+        AD1["Rule 1: Out-of-hours access"]
+        AD2["Rule 2: High-volume queries"]
+        AD3["Rule 3: Failed login bursts"]
+    end
+
+    subgraph DB ["Database Layer — PostgreSQL"]
+        ORM["SQLAlchemy ORM\nParameterised queries"]
+        ALB["Alembic Migrations"]
+        TBL["5 Normalised Tables\npatients · clinics · staff\nappointments · audit_logs"]
+        TRG["Triggers\nupdated_at · deletion archive"]
+        IDX["8 Indexes\nhigh-traffic columns"]
+    end
+
+    Browser --> Dashboard
+    Dashboard -->|"HTTP + JWT"| RL
+    Browser -->|"Direct API calls"| RL
+    RL --> MW
+    MW --> AUTH
+    AUTH --> RBAC
+    RBAC --> SVC
+    SVC --> ORM
+    ORM --> TBL
+    MW -->|"logs every request"| TBL
+    AD --> AD1 & AD2 & AD3
+    AD -->|"scans audit_logs"| TBL
+
+    style CLIENT fill:#e3f2fd,stroke:#1565c0,color:#000
+    style API fill:#e8f5e9,stroke:#2e7d32,color:#000
+    style SECURITY fill:#fff3e0,stroke:#e65100,color:#000
+    style DB fill:#fce4ec,stroke:#c62828,color:#000
 ```
-[Browser / Dashboard]
-        |
-        v
-[Streamlit Frontend]  ---->  [FastAPI REST API]
-                                    |
-                            [Audit Middleware]  ---->  logs every request
-                                    |
-                            [JWT Auth + RBAC]  ---->  verifies identity and role
-                                    |
-                            [Service Layer]  ---->  business logic
-                                    |
-                            [SQLAlchemy ORM]  ---->  parameterised queries
-                                    |
-                            [PostgreSQL]  ---->  5 normalised tables + triggers
-```
+
+---
 
 ## Database Schema
 
-Five normalised tables with foreign key relationships, indexes on high-traffic columns, and triggers for automatic timestamp updates and deletion archiving.
+```mermaid
+erDiagram
+    PATIENTS ||--o{ APPOINTMENTS : "has"
+    CLINICS ||--o{ APPOINTMENTS : "hosts"
+    STAFF ||--o{ AUDIT_LOGS : "generates"
 
-- **patients** — pseudonymised NHS records (GDPR-compliant)
-- **clinics** — hospital departments
-- **staff** — login accounts with hashed passwords and roles
-- **appointments** — links patients to clinics with date, status, and type
-- **audit_logs** — every action recorded with timestamp, IP, severity
+    PATIENTS {
+        int id PK
+        string nhs_number UK
+        string first_name
+        string last_name
+        date date_of_birth
+        string phone
+        timestamp created_at
+    }
+
+    CLINICS {
+        int id PK
+        string name UK
+        string department
+        string location
+    }
+
+    STAFF {
+        int id PK
+        string username UK
+        string password_hash
+        string role
+        boolean is_active
+        timestamp created_at
+    }
+
+    APPOINTMENTS {
+        int id PK
+        int patient_id FK
+        int clinic_id FK
+        datetime appointment_date
+        string status
+        string type
+        string notes
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    AUDIT_LOGS {
+        int id PK
+        int staff_id FK
+        string action
+        string resource
+        string ip_address
+        string severity
+        timestamp created_at
+    }
+```
+
+---
 
 ## API Endpoints
 
 | Method | Endpoint | Access | Description |
 |--------|----------|--------|-------------|
-| POST | /auth/login | Public | Log in and receive JWT token |
-| GET | /patients | Admin, Doctor | List patients (paginated, searchable) |
-| POST | /patients | Admin, Doctor | Create a new patient |
-| GET | /appointments | All roles | List appointments (filtered, paginated) |
-| POST | /appointments | Admin, Receptionist | Book an appointment |
-| PATCH | /appointments/{id}/cancel | Admin, Receptionist | Cancel an appointment |
-| GET | /appointments/stats | Admin, Doctor | Dashboard statistics |
-| GET | /audit/logs | Admin only | View audit log entries |
-| POST | /audit/scan | Admin only | Run anomaly detection scan |
-| GET | /docs | Public | Swagger API documentation |
+| `POST` | `/auth/login` | Public | Log in and receive JWT token |
+| `GET` | `/patients` | Admin, Doctor | List patients (paginated, searchable) |
+| `POST` | `/patients` | Admin, Doctor | Create a new patient |
+| `GET` | `/appointments` | All roles | List appointments (filtered, paginated) |
+| `POST` | `/appointments` | Admin, Receptionist | Book a new appointment |
+| `PATCH` | `/appointments/{id}/cancel` | Admin, Receptionist | Cancel an appointment |
+| `GET` | `/appointments/stats` | Admin, Doctor | Dashboard statistics |
+| `GET` | `/audit/logs` | Admin only | View audit log entries |
+| `POST` | `/audit/scan` | Admin only | Run anomaly detection scan |
+| `GET` | `/health` | Public | Health check for Docker |
+| `GET` | `/docs` | Public | Interactive Swagger documentation |
+
+---
 
 ## Security Features
 
-- **JWT Authentication** — stateless token-based auth with configurable expiry
-- **RBAC** — three roles with strict permission boundaries
-- **Rate Limiting** — prevents brute force and DoS attacks (10 login attempts/min, 30 requests/min)
-- **Audit Logging** — every API request automatically logged by middleware
-- **Anomaly Detection** — three rules: out-of-hours access, high-volume queries, failed login bursts
-- **SQL Injection Prevention** — SQLAlchemy parameterised queries, Pydantic input validation
-- **Secret Management** — all secrets in .env file, never hardcoded
-- **Password Hashing** — bcrypt with automatic salting
+**Authentication & Authorisation** — JWT tokens (HS256) with bcrypt password hashing. Three roles with strict permission boundaries enforced at every endpoint. A receptionist cannot view patient records. A doctor cannot delete appointments.
+
+**Audit Logging** — Middleware automatically intercepts every API request and logs the staff ID, action, IP address, timestamp, and severity level. No request goes unrecorded.
+
+**Anomaly Detection** — Three detection rules scan the audit log: out-of-hours access (18:00–08:00), high-volume queries (more than 50 in 10 minutes), and failed login bursts (more than 5 in 5 minutes). Each rule generates a WARNING or CRITICAL alert.
+
+**SQL Injection Prevention** — SQLAlchemy parameterised queries and Pydantic input validation. The test suite includes adversarial tests that attempt SQL injection through search fields and login forms.
+
+**Rate Limiting** — 10 login attempts per minute, 30 general requests per minute per IP. Prevents brute force attacks and denial of service.
+
+**Secret Management** — All secrets stored in `.env` file, loaded via pydantic-settings. Never hardcoded. `.gitignore` blocks `.env` from being pushed.
+
+---
 
 ## How to Run
 
-### Option 1: Docker (recommended)
+### Option 1: Docker (recommended — one command)
 
 ```bash
+git clone https://github.com/NakuSurrey/nhs-appointment-gateway.git
+cd nhs-appointment-gateway
 docker-compose up --build
 ```
 
-This starts PostgreSQL, the API (port 8000), and the dashboard (port 8501).
+This starts three services: PostgreSQL (port 5432), the API (port 8000), and the dashboard (port 8501).
+
+Open `http://localhost:8000/docs` for the API docs, or `http://localhost:8501` for the dashboard.
 
 ### Option 2: Manual setup
 
@@ -92,28 +231,22 @@ This starts PostgreSQL, the API (port 8000), and the dashboard (port 8501).
 pip install -r requirements.txt
 
 # start PostgreSQL and create the database
-# then update DATABASE_URL in .env
+# then set DATABASE_URL in a new .env file (see .env.example)
 
 # run database migrations
 alembic upgrade head
 
-# seed test data
+# seed test data (creates demo users, patients, clinics, appointments)
 python -m scripts.seed_data
 
 # start the API server
 uvicorn app.main:app --reload --port 8000
 
-# start the dashboard (in a separate terminal)
+# start the dashboard (separate terminal)
 streamlit run dashboard/app.py
 ```
 
-### Demo Credentials
-
-| Username | Password | Role |
-|----------|----------|------|
-| admin | admin123 | Admin |
-| dr.jones | doctor123 | Doctor |
-| receptionist1 | reception123 | Receptionist |
+---
 
 ## Running Tests
 
@@ -121,26 +254,107 @@ streamlit run dashboard/app.py
 pytest tests/ -v --tb=short
 ```
 
-## Project Traits
+**37 tests** covering authentication, RBAC, CRUD operations, audit logging, anomaly detection, SQL injection prevention, and input validation.
 
-This project demonstrates the following engineering practices:
+```
+tests/test_auth.py         —  9 tests (login, tokens, validation, role checks)
+tests/test_appointments.py — 10 tests (CRUD, filters, stats, RBAC, cancel logic)
+tests/test_audit.py        —  7 tests (logging, admin-only access, scan, stats)
+tests/test_security.py     — 11 tests (SQL injection, RBAC, input validation, anomaly detection)
+```
 
-**Security:** RBAC-enabled, Authentication-protected, Authorisation-enforced, Audit-logged, SQL-injection-proof, Input-sanitised, Secret-managed, OWASP-aware
+---
 
-**Data Management:** Normalised, Indexed, ACID-compliant, GDPR-compliant, Anonymised/Pseudonymised, Data-validated, Migration-safe
+## Project Structure
 
-**Infrastructure:** Containerised, Version-controlled, Multi-environment, Auto-restarting
+```
+nhs-appointment-gateway/
+├── app/
+│   ├── main.py                  — FastAPI application entry point, CORS, routes
+│   ├── config.py                — environment variable loading with pydantic-settings
+│   ├── database.py              — SQLAlchemy engine, session factory, base model
+│   ├── logging_config.py        — structured JSON logging setup
+│   ├── models/                  — SQLAlchemy ORM models (database tables)
+│   │   ├── patient.py           — patients table with NHS number validation
+│   │   ├── clinic.py            — clinics table with departments
+│   │   ├── staff.py             — staff table with hashed passwords and roles
+│   │   ├── appointment.py       — appointments table with status and type
+│   │   └── audit_log.py         — audit_logs table with severity levels
+│   ├── schemas/                 — Pydantic validation models (request/response shapes)
+│   │   ├── auth.py              — login request and token response schemas
+│   │   ├── patient.py           — patient create/read schemas with NHS number regex
+│   │   ├── appointment.py       — appointment create/read/stats schemas
+│   │   └── audit.py             — audit log and anomaly scan result schemas
+│   ├── routers/                 — API endpoint handlers (grouped by feature)
+│   │   ├── auth.py              — POST /auth/login
+│   │   ├── patients.py          — GET/POST /patients
+│   │   ├── appointments.py      — GET/POST/PATCH /appointments
+│   │   └── audit.py             — GET /audit/logs, POST /audit/scan
+│   ├── services/                — business logic layer (keeps routers thin)
+│   │   ├── auth_service.py      — password verification, token creation
+│   │   ├── appointment_service.py — booking, cancellation, stats queries
+│   │   └── audit_service.py     — log writing, anomaly scanning
+│   ├── security/                — security utilities
+│   │   ├── jwt_handler.py       — JWT token creation and decoding
+│   │   ├── rbac.py              — role-checking dependency injection
+│   │   ├── rate_limiter.py      — slowapi rate limit configuration
+│   │   └── anomaly_detector.py  — three-rule threat detection engine
+│   └── middleware/
+│       └── audit_middleware.py   — auto-logs every HTTP request to the database
+├── dashboard/
+│   └── app.py                   — Streamlit dashboard (login, metrics, charts, alerts)
+├── scripts/
+│   ├── init_db.sql              — raw SQL for triggers, indexes, archive table
+│   └── seed_data.py             — generates realistic fake data with Faker
+├── alembic/                     — database migration tracking
+│   ├── env.py                   — migration environment configuration
+│   └── script.py.mako           — migration file template
+├── tests/
+│   ├── conftest.py              — shared fixtures (test DB, client, auth headers)
+│   ├── test_auth.py             — 9 authentication tests
+│   ├── test_appointments.py     — 10 appointment CRUD tests
+│   ├── test_audit.py            — 7 audit logging tests
+│   └── test_security.py         — 11 security and adversarial tests
+├── assets/                      — screenshots and demo media
+├── Dockerfile                   — API container image (Python 3.11-slim)
+├── docker-compose.yml           — 3-service orchestration (DB + API + Dashboard)
+├── render.yaml                  — one-click deploy to Render cloud
+├── requirements.txt             — Python dependencies
+├── alembic.ini                  — Alembic configuration
+├── .env.example                 — environment variable template
+├── .gitignore                   — blocks docs/, .env, __pycache__/ from git
+└── README.md                    — this file
+```
 
-**Testing:** Unit-tested, Integration-tested, Coverage-measured, Adversarially-tested
+---
 
-**Logging:** Structured-logged (JSON), Traceable, Alertable, Error-tracked
+## Engineering Practices
 
-**API Design:** RESTful, Swagger/OpenAPI documented, Pydantic-validated, Paginated, Throttled
+| Category | Traits |
+|----------|--------|
+| **Security** | RBAC-enabled · Authentication-protected · Authorisation-enforced · Audit-logged · SQL-injection-proof · Input-sanitised · Secret-managed · OWASP-aware |
+| **Data** | Normalised · Indexed · ACID-compliant · GDPR-compliant · Anonymised/Pseudonymised · Data-validated · Migration-safe · Data-retention-managed |
+| **Infrastructure** | Containerised · Version-controlled · Multi-environment · Auto-restarting · Persistent |
+| **Testing** | Unit-tested · Integration-tested · Coverage-measured · Adversarially-tested |
+| **Logging** | Structured-logged (JSON) · Traceable · Alertable · Error-tracked |
+| **API Design** | RESTful · Swagger/OpenAPI documented · Pydantic-validated · Paginated · Throttled |
+| **Code Quality** | Maintainable · Error-handled · Type-hinted · Linted · DRY |
+| **Compliance** | GDPR-aware · Auditable · HIPAA-aware |
 
-**Code Quality:** Maintainable, Error-handled, Type-hinted, Linted, DRY
+---
 
-**Compliance:** GDPR-aware, Auditable, HIPAA-aware, Data-retention-managed
+## Deploy Your Own
 
-**Documentation:** README-complete, Auto-documented (Swagger), Runbook-equipped
+### One-click deploy to Render
 
-**Professional:** Production-grade, Demo-ready, Interview-defensible
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/NakuSurrey/nhs-appointment-gateway)
+
+Or manually: push to GitHub, connect the repo in [Render Dashboard](https://dashboard.render.com), and the `render.yaml` handles the rest.
+
+---
+
+<div align="center">
+
+Built by [NakuSurrey](https://github.com/NakuSurrey) — targeting the TPP Technical Engineer Placement Year.
+
+</div>

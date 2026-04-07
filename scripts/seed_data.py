@@ -6,11 +6,12 @@ Usage: python -m scripts.seed_data
 
 The flow:
     Step 1 → connect to the database using our existing config
-    Step 2 → create 6 clinics (GP Surgery, Cardiology, etc.)
-    Step 3 → create 3 staff members (admin, doctor, receptionist)
-    Step 4 → create 200 fake patients with pseudonymised NHS numbers
-    Step 5 → create 500 fake appointments spread across the last 90 days
-    Step 6 → create some audit log entries including suspicious out-of-hours ones
+    Step 2 → clear any existing data (makes this safe to run multiple times)
+    Step 3 → create 6 clinics (GP Surgery, Cardiology, etc.)
+    Step 4 → create 3 staff members (admin, doctor, receptionist)
+    Step 5 → create 200 fake patients with pseudonymised NHS numbers
+    Step 6 → create 500 fake appointments spread across the last 90 days
+    Step 7 → create some audit log entries including suspicious out-of-hours ones
 """
 
 import random
@@ -32,6 +33,28 @@ fake = Faker("en_GB")
 
 # password hashing — same setup used in the auth service later
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+def clear_all_data(db: Session) -> None:
+    """
+    Wiping all existing data before re-seeding.
+    Deleting in the correct order — child tables first, parent tables last.
+    If we delete parents first, foreign key constraints would block us.
+
+    The order:
+        audit_logs      → no children, safe to delete first
+        appointments    → depends on patients and clinics
+        patients        → depends on nothing except appointments reference it
+        staff           → depends on nothing except audit_logs reference it
+        clinics         → depends on nothing except appointments reference it
+    """
+    db.query(AuditLog).delete()
+    db.query(Appointment).delete()
+    db.query(Patient).delete()
+    db.query(Staff).delete()
+    db.query(Clinic).delete()
+    db.commit()
+    print("  [+] Cleared all existing data")
 
 
 def seed_clinics(db: Session) -> list[Clinic]:
@@ -254,7 +277,7 @@ def run_seed():
     print("\n=== NHS Appointment Gateway — Seeding Database ===\n")
 
     # creating all tables defined in our models
-    print("[1/6] Creating database tables...")
+    print("[1/7] Creating database tables...")
     Base.metadata.create_all(bind=engine)
     print("  [+] Tables created successfully")
 
@@ -262,19 +285,23 @@ def run_seed():
     db = SessionLocal()
 
     try:
-        print("[2/6] Seeding clinics...")
+        # wiping old data first — makes this script safe to run multiple times
+        print("[2/7] Clearing existing data (if any)...")
+        clear_all_data(db)
+
+        print("[3/7] Seeding clinics...")
         clinics = seed_clinics(db)
 
-        print("[3/6] Seeding staff members...")
+        print("[4/7] Seeding staff members...")
         staff_list = seed_staff(db)
 
-        print("[4/6] Seeding patients...")
+        print("[5/7] Seeding patients...")
         patients = seed_patients(db, count=200)
 
-        print("[5/6] Seeding appointments...")
+        print("[6/7] Seeding appointments...")
         seed_appointments(db, patients, clinics, count=500)
 
-        print("[6/6] Seeding audit logs...")
+        print("[7/7] Seeding audit logs...")
         seed_audit_logs(db, staff_list)
 
         print("\n=== Seeding Complete ===")

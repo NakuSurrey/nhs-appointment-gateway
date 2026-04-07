@@ -10,6 +10,13 @@ The flow:
     Step 5 → it generates a migration script with the differences
 """
 
+import sys
+from pathlib import Path
+
+# making sure Python can find the app package when running inside Docker
+# without this, alembic cannot import app.database or app.models
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from logging.config import fileConfig
 from sqlalchemy import engine_from_config, pool
 from alembic import context

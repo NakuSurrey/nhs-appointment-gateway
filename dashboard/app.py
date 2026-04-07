@@ -24,10 +24,12 @@ import requests
 import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime
+import os
 
 # --- configuration ---
-# the URL where the FastAPI backend is running
-API_BASE_URL = "http://localhost:8000"
+# reading the API URL from environment variable if available (needed for cloud deployment)
+# falls back to localhost for local development
+API_BASE_URL = os.environ.get("API_BASE_URL", "http://localhost:8000")
 
 
 # =============================================================
@@ -83,28 +85,119 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# custom CSS for the security alert styling
+# custom CSS — NHS-themed styling across the entire dashboard
+# using the official NHS colour palette:
+#   #005EB8 — NHS Blue (primary)
+#   #003087 — NHS Dark Blue (headings, sidebar)
+#   #768692 — NHS Mid Grey (secondary text)
+#   #F0F4F5 — NHS Pale Grey (backgrounds)
+#   #D5E8D4 — NHS Pale Green (success states)
 st.markdown("""
 <style>
+    /* --- NHS branding header bar --- */
+    .nhs-header {
+        background-color: #005EB8;
+        color: white;
+        padding: 12px 20px;
+        border-radius: 6px;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    .nhs-header h2 {
+        color: white;
+        margin: 0;
+        font-weight: 700;
+    }
+    .nhs-header span {
+        color: #E8EDEE;
+        font-size: 0.9em;
+    }
+
+    /* --- sidebar branding --- */
+    [data-testid="stSidebar"] {
+        background-color: #003087 !important;
+    }
+    [data-testid="stSidebar"] * {
+        color: white !important;
+    }
+    [data-testid="stSidebar"] .stRadio label {
+        color: #E8EDEE !important;
+    }
+    [data-testid="stSidebar"] .stRadio label:hover {
+        color: white !important;
+    }
+    [data-testid="stSidebar"] hr {
+        border-color: rgba(255, 255, 255, 0.2) !important;
+    }
+
+    /* --- metric cards --- */
+    [data-testid="stMetric"] {
+        background-color: #F0F4F5;
+        padding: 15px;
+        border-radius: 8px;
+        border-left: 4px solid #005EB8;
+    }
+    [data-testid="stMetric"] label {
+        color: #768692 !important;
+        font-size: 0.85em !important;
+    }
+    [data-testid="stMetric"] [data-testid="stMetricValue"] {
+        color: #003087 !important;
+        font-weight: 700 !important;
+    }
+
+    /* --- buttons --- */
+    .stButton > button {
+        background-color: #005EB8 !important;
+        color: white !important;
+        border: none !important;
+        border-radius: 4px !important;
+        font-weight: 600 !important;
+    }
+    .stButton > button:hover {
+        background-color: #003087 !important;
+    }
+
+    /* --- security alert panels --- */
     .security-alert-warning {
-        background-color: #fff3cd;
-        border-left: 5px solid #ffc107;
-        padding: 10px 15px;
-        margin: 5px 0;
+        background-color: #FFF3CD;
+        border-left: 5px solid #FFB81C;
+        padding: 12px 16px;
+        margin: 6px 0;
         border-radius: 4px;
+        color: #231F20;
     }
     .security-alert-critical {
-        background-color: #f8d7da;
-        border-left: 5px solid #dc3545;
-        padding: 10px 15px;
-        margin: 5px 0;
+        background-color: #F8D7DA;
+        border-left: 5px solid #DA291C;
+        padding: 12px 16px;
+        margin: 6px 0;
         border-radius: 4px;
+        color: #231F20;
     }
-    .metric-card {
-        background-color: #f8f9fa;
-        padding: 20px;
-        border-radius: 8px;
-        text-align: center;
+
+    /* --- data tables --- */
+    .stDataFrame {
+        border-radius: 6px;
+        overflow: hidden;
+    }
+
+    /* --- page titles --- */
+    h1 {
+        color: #003087 !important;
+    }
+    h2, h3 {
+        color: #005EB8 !important;
+    }
+
+    /* --- login page centred card --- */
+    .login-card {
+        background-color: #F0F4F5;
+        padding: 30px;
+        border-radius: 10px;
+        border-top: 4px solid #005EB8;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -128,11 +221,21 @@ if "username" not in st.session_state:
 
 def show_login_page():
     """Displaying the login form. Sends credentials to the API."""
-    st.title("NHS Appointment Gateway")
-    st.subheader("Secure Login")
+
+    # NHS branded header bar at the top of the login page
+    st.markdown(
+        '<div class="nhs-header">'
+        '<h2>NHS Appointment Gateway</h2>'
+        '<span>Secure Clinical Access Portal</span>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
 
     col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
+        st.markdown('<div class="login-card">', unsafe_allow_html=True)
+        st.subheader("Staff Login")
+
         with st.form("login_form"):
             username = st.text_input("Username", placeholder="Enter your username")
             password = st.text_input("Password", type="password", placeholder="Enter your password")
@@ -159,6 +262,7 @@ def show_login_page():
 
         st.divider()
         st.caption("Demo credentials: admin / admin123, dr.jones / doctor123, receptionist1 / reception123")
+        st.markdown('</div>', unsafe_allow_html=True)
 
 
 # =============================================================
@@ -168,7 +272,8 @@ def show_login_page():
 def show_sidebar():
     """Displaying the sidebar with user info and navigation."""
     with st.sidebar:
-        st.title("NHS Gateway")
+        # NHS logo text in the sidebar — dark blue background is set via CSS
+        st.markdown("### NHS Gateway")
         st.divider()
 
         # showing logged-in user info
@@ -265,7 +370,8 @@ def show_dashboard():
             names="Status",
             values="Count",
             title="Appointment Status Breakdown",
-            color_discrete_sequence=["#0d6efd", "#198754", "#ffc107", "#dc3545"],
+            # using NHS palette colours for the status breakdown
+            color_discrete_sequence=["#005EB8", "#009639", "#FFB81C", "#DA291C"],
         )
         st.plotly_chart(fig_pie, use_container_width=True)
 
