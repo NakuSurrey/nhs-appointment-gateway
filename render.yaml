@@ -53,10 +53,12 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: streamlit run dashboard/app.py --server.port=$PORT --server.address=0.0.0.0 --server.headless=true
     envVars:
+      # the dashboard calls the API using Python requests from the server side
+      # on Render free tier there is no private network — must use the public URL
+      # after deploy, check that the API service name matches this URL
+      # if Render adds a suffix (like nhs-appointment-gateway-xxxx), update this value
+      # in the Render dashboard under Environment → API_BASE_URL
       - key: API_BASE_URL
-        fromService:
-          type: web
-          name: nhs-appointment-gateway
-          property: hostport
+        value: https://nhs-appointment-gateway.onrender.com
       - key: PYTHON_VERSION
         value: "3.11.0"
