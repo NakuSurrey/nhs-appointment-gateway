@@ -40,6 +40,11 @@ class Settings(BaseSettings):
         env_file = ".env"
         # making field names case-insensitive — DATABASE_URL in .env maps to database_url here
         case_sensitive = False
+        # ignore any env var that is not declared as a field above.
+        # POSTGRES_PASSWORD and NHS_APP_PASSWORD live in .env only for docker-compose
+        # substitution and for the db init script — the app itself never reads them.
+        # without this line pydantic raises "extra_forbidden" and the api crashes on boot.
+        extra = "ignore"
 
 
 @lru_cache()
