@@ -168,3 +168,28 @@ CREATE TRIGGER trigger_archive_appointment
 -- =============================================================
 -- done — the database is ready
 -- =============================================================
+
+-- =============================================================
+-- Rule 4 — grant only the minimum CRUD rights to nhs_app
+-- =============================================================
+-- nhs_app is the runtime application role created by 00_create_app_user.sh
+-- granted here: SELECT / INSERT / UPDATE / DELETE on the project tables
+-- NOT granted:  CREATE FUNCTION, COPY FROM PROGRAM, DDL, TRUNCATE, SUPERUSER
+--
+-- a CREATE FUNCTION attack (the exact attack we lived through) is blocked
+-- at this layer — even with nhs_app's password an attacker cannot escalate
+-- =============================================================
+
+-- granting CRUD on every existing table in the public schema
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO nhs_app;
+
+-- SERIAL primary keys use sequences — the app needs to read/advance them
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO nhs_app;
+
+-- making the same rule apply to any future table the postgres superuser creates
+-- without this, an Alembic migration that adds a new table would leave nhs_app locked out
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO nhs_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO nhs_app;

@@ -15,7 +15,13 @@ class Settings(BaseSettings):
     """
 
     # connection string that tells SQLAlchemy where the database lives
-    database_url: str = "postgresql://postgres:postgres@localhost:5432/nhs_appointments"
+    # Rule 4 — runtime uses nhs_app (least-privilege) — no DDL, no superuser
+    database_url: str = "postgresql://nhs_app:nhs_app@localhost:5432/nhs_appointments"
+
+    # admin connection string — only for migrations or emergency schema work
+    # the running app must NEVER use this — it is loaded here only so pydantic does not
+    # reject ADMIN_DATABASE_URL as an unknown field when someone sets it in .env
+    admin_database_url: str = "postgresql://postgres:postgres@localhost:5432/nhs_appointments"
 
     # secret key used to sign and verify JWT tokens — must be kept private
     secret_key: str = "dev-secret-key-change-in-production-abc123xyz"

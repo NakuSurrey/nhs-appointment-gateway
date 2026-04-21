@@ -1,19 +1,25 @@
 # =============================================================
-# NHS Appointment Gateway — Docker Compose
+# NHS Appointment Gateway — Docker Compose (Phase 5 hardened)
 # =============================================================
-# Starts the entire system with one command: docker-compose up
+# starts the entire system with one command: docker-compose up
 #
-# Three services:
-#   1. db        → PostgreSQL database (port 5433)
+# three services:
+#   1. db        → PostgreSQL database (internal only — no host port)
 #   2. api       → FastAPI backend (port 8001)
 #   3. dashboard → Streamlit frontend (port 8501)
 #
-# The flow:
-#   Step 1 → db starts first and creates the nhs_appointments database
-#   Step 2 → api waits for db to be healthy, then starts the FastAPI server
-#   Step 3 → dashboard starts and connects to the api
+# the flow:
+#   step 1 → db starts first and creates the nhs_appointments database
+#   step 2 → api waits for db to be healthy, then starts the FastAPI server
+#   step 3 → dashboard starts and connects to the api
 #
-# Port note: using 5433, 8001, 8501 to avoid conflicts with other projects
+# Phase 5 hardening applied in this file:
+#   Rule 2 → db port removed — db is only reachable via the docker network
+#   Rule 5 → /tmp inside db is tmpfs with noexec,nosuid — dropped binaries cannot run
+#   Rule 6 → CPU and memory caps on every service — limits blast radius of any compromise
+#   Rule 8 → restart: unless-stopped — respects manual docker stop during incident response
+#
+# port note: api 8001, dashboard 8501 stay published — db no longer published
 # =============================================================
 
 services:
@@ -21,16 +27,36 @@ services:
   db:
     image: postgres:15-alpine
     container_name: nhs-db
-    restart: unless-stopped
+    restart: unless-stopped                # Rule 8 — manual stop is honoured
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}   # Rule 3 — loaded from .env (40-char random)
       POSTGRES_DB: nhs_appointments
-    ports:
-      - "5433:5432"
+      NHS_APP_PASSWORD: ${NHS_APP_PASSWORD}     # Rule 4 — consumed by 00_create_app_user.sh on first boot
+    # Rule 2 — ports block removed entirely. The api reaches the db by
+    # service name on the docker network. Nothing outside the host ever sees 5432.
     volumes:
       # persisting database data between restarts
       - postgres_data:/var/lib/postgresql/data
+      # Rule 4 — initdb.d scripts run once on first boot (alphabetical order)
+      - ./scripts/00_create_app_user.sh:/docker-entrypoint-initdb.d/00_create_app_user.sh:ro
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql:ro
+      # Rule 7 — custom Postgres config + host-based auth rules mounted read-only
+      - ./scripts/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./scripts/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    tmpfs:
+      # Rule 5 — /tmp is RAM-only and refuses to execute any file dropped into it
+      - /tmp:noexec,nosuid,size=64m
+    cpus: "1.0"                            # Rule 6 — caps the container to 1 CPU
+    mem_limit: 1g                          # Rule 6 — caps memory at 1 GB
+    # Rule 7 — point Postgres at the pinned config + hba files
+    # without this override Postgres would use the defaults baked into the data dir
+    command:
+      - "postgres"
+      - "-c"
+      - "config_file=/etc/postgresql/postgresql.conf"
+      - "-c"
+      - "hba_file=/etc/postgresql/pg_hba.conf"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
@@ -43,10 +69,12 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: nhs-api
-    restart: unless-stopped
+    restart: unless-stopped                # Rule 8
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/nhs_appointments
-      SECRET_KEY: production-secret-key-change-this-in-real-deployment
+      # Rule 4 — api runs as nhs_app (CRUD only, no DDL, no superuser)
+      # the postgres superuser is reserved for initdb + Alembic migrations
+      DATABASE_URL: postgresql://nhs_app:${NHS_APP_PASSWORD}@db:5432/nhs_appointments
+      SECRET_KEY: ${SECRET_KEY}
       ACCESS_TOKEN_EXPIRE_MINUTES: 30
       APP_ENV: production
       API_PORT: 8001
@@ -55,6 +83,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    cpus: "1.0"                            # Rule 6 — one cpu is plenty for this workload
+    mem_limit: 1g                          # Rule 6 — memory cap
     # the api waits for the database to be ready before starting
     # depends_on with condition ensures the database is accepting connections
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001", "--workers", "1"]
@@ -65,13 +95,15 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: nhs-dashboard
-    restart: unless-stopped
+    restart: unless-stopped                # Rule 8
     environment:
       API_BASE_URL: http://api:8001
     ports:
       - "8501:8501"
     depends_on:
       - api
+    cpus: "0.5"                            # Rule 6 — dashboard is lighter than the api
+    mem_limit: 512m                        # Rule 6 — smaller memory cap to match
     # overriding the default CMD to run Streamlit instead of uvicorn
     # passing theme colours directly via CLI flags as well — belt and braces
     # the .streamlit/config.toml file also defines these, but CLI flags guarantee they apply

@@ -24,10 +24,10 @@ Built to demonstrate enterprise-grade **SQL database administration**, **API des
 
 > **Try it now** — no installation needed:
 >
-> - **API + Swagger Docs:** [https://nhs-appointment-gateway.onrender.com/docs](https://nhs-appointment-gateway.onrender.com/docs)
-> - **Dashboard:** [https://nhs-appointment-dashboard.onrender.com](https://nhs-appointment-dashboard.onrender.com)
+> - **API + Swagger Docs:** [http://46.225.208.197:8001/docs](http://46.225.208.197:8001/docs)
+> - **Dashboard:** [http://46.225.208.197:8501](http://46.225.208.197:8501)
 >
-> _Free tier — first request may take ~30 seconds to wake up._
+> _Hosted on a Hetzner Cloud VPS (Nuremberg, Germany) — always on, no cold starts._
 
 **Demo Credentials:**
 
@@ -210,6 +210,57 @@ erDiagram
 
 ---
 
+## Security Hardening (Phase 5)
+
+This project survived a real-world attack in April 2026 — a Monero cryptominer dropped via a `CREATE FUNCTION` path on the Postgres superuser. Phase 5 closes every path the attacker used and adds defence in depth. Ten hardening rules were applied:
+
+| # | Rule | Where it lives |
+|---|------|----------------|
+| 1 | Cloud firewall locked to 22 / 8001 / 8501 + ICMP — everything else denied | Hetzner Cloud Firewall + `ufw` on the VPS |
+| 2 | Database port removed from `docker-compose.yml` — Postgres is only reachable on the docker network | `docker-compose.yml` (no `ports:` on `db`) |
+| 3 | 40-character random passwords loaded from `.env` — never hardcoded | `.env`, `.env.example`, `docker-compose.yml` |
+| 4 | Split database users — `postgres` for admin only, `nhs_app` for the running app with CRUD rights and nothing else | `scripts/00_create_app_user.sh`, `scripts/init_db.sql` |
+| 5 | `/tmp` inside the db container is `tmpfs` with `noexec,nosuid` — any dropped binary cannot execute | `docker-compose.yml` |
+| 6 | CPU and memory caps on every service — limits the blast radius of any compromise | `docker-compose.yml` |
+| 7 | Pinned `pg_hba.conf` forces `scram-sha-256`, denies every source outside the docker subnet, and logs every connect | `scripts/pg_hba.conf`, `scripts/postgresql.conf` |
+| 8 | `restart: unless-stopped` on every service — respects manual stop during incident response | `docker-compose.yml` |
+| 9 | `nmap` verification from outside before every push — confirms only the three expected ports are open | ops checklist |
+| 10 | Monthly review protocol — scan cloud firewall, UFW, Postgres logs, and run `nmap` once per month | see "Monthly Security Review" below |
+
+### Why the CREATE FUNCTION attack cannot happen again
+
+The original attack abused the `postgres` superuser to create a C-language function that called `libc`'s `system()` from SQL. Four layers now block that exact path:
+
+1. The api no longer connects as `postgres` — it uses `nhs_app`.
+2. `nhs_app` has `NOSUPERUSER NOCREATEDB NOCREATEROLE`. `CREATE FUNCTION LANGUAGE 'c'` requires superuser — the request is refused at parse time.
+3. `pg_hba.conf` rejects every connection that is not on the docker internal network.
+4. Even if somehow a binary was dropped in `/tmp` inside the container, `tmpfs noexec` prevents it from running.
+
+### Monthly Security Review
+
+Once per month, run the full check:
+
+```bash
+# 1. confirm only expected ports are open (run from outside the VPS)
+nmap -Pn -p 1-10000 <vps_ip>
+
+# 2. confirm UFW is still enabled and tight
+ssh <vps>
+sudo ufw status verbose
+
+# 3. confirm no db port leaked into docker-compose
+grep -A2 "ports:" docker-compose.yml
+
+# 4. scan Postgres logs for unexpected DDL or repeated auth failures
+docker exec nhs-db psql -U postgres -d nhs_appointments -c \
+  "SELECT count(*) FROM pg_stat_activity WHERE state = 'active';"
+docker logs nhs-db --since 30d | grep -iE "fatal|create function|copy.*program"
+
+# 5. rotate POSTGRES_PASSWORD, SECRET_KEY, NHS_APP_PASSWORD if any anomaly found
+```
+
+---
+
 ## How to Run
 
 ### Option 1: Docker (recommended — one command)
@@ -220,9 +271,11 @@ cd nhs-appointment-gateway
 docker-compose up --build
 ```
 
-This starts three services: PostgreSQL (port 5432), the API (port 8000), and the dashboard (port 8501).
+This starts three services: PostgreSQL (internal only — no host port), the API (port 8001), and the dashboard (port 8501). Note that Phase 5 hardening removes the host-side database port — Postgres is reachable only on the docker network.
 
-Open `http://localhost:8000/docs` for the API docs, or `http://localhost:8501` for the dashboard.
+Copy `.env.example` to `.env` and fill in real values before the first `docker-compose up` — the compose file refuses to start without `POSTGRES_PASSWORD`, `NHS_APP_PASSWORD`, and `SECRET_KEY`.
+
+Open `http://localhost:8001/docs` for the API docs, or `http://localhost:8501` for the dashboard.
 
 ### Option 2: Manual setup
 
@@ -240,7 +293,7 @@ alembic upgrade head
 python -m scripts.seed_data
 
 # start the API server
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8001
 
 # start the dashboard (separate terminal)
 streamlit run dashboard/app.py
